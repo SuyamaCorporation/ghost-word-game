@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ゴースト 単語ゲーム（文字足し）</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-white min-h-screen flex items-center justify-center p-4">
+<div class="max-w-lg w-full">
+  <h1 class="text-2xl font-bold text-center mb-1">👻 ゴースト 単語ゲーム</h1>
+  <p class="text-gray-400 text-sm text-center mb-6">完成した単語（3文字以上）を作ると負け！</p>
+
+  <div class="bg-gray-800 rounded-xl p-6 mb-4">
+    <div class="text-center mb-6">
+      <div class="text-6xl font-bold tracking-widest text-yellow-300 min-h-16 flex items-center justify-center" id="current" aria-live="polite">_</div>
+      <div class="text-gray-400 text-sm mt-2" id="turnDisplay">あなたのターン</div>
+    </div>
+
+    <div id="inputArea" class="flex gap-2 mb-4">
+      <input type="text" id="letterInput" maxlength="1" placeholder="1文字入力"
+        class="flex-1 bg-gray-700 border border-gray-600 rounded px-4 py-2 text-center text-xl uppercase focus:outline-none focus:border-blue-500"
+        aria-label="追加する文字">
+      <button id="btnAdd" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded font-semibold transition" aria-label="文字を追加">追加</button>
+      <button id="btnChallenge" class="bg-yellow-600 hover:bg-yellow-700 px-3 py-2 rounded font-semibold transition text-sm" aria-label="異議を唱える">異議！</button>
+    </div>
+
+    <div id="feedback" class="text-sm text-center mb-4 min-h-5" aria-live="polite"></div>
+
+    <div id="gameOver" class="hidden text-center">
+      <div class="text-3xl mb-2" id="resultEmoji"></div>
+      <div class="text-xl font-bold mb-2" id="resultText"></div>
+      <div class="text-gray-400 text-sm mb-4" id="resultDetail"></div>
+      <button id="btnNewGame" class="bg-green-600 hover:bg-green-700 px-6 py-2 rounded font-semibold transition" aria-label="新しいゲーム">新しいゲーム</button>
+    </div>
+  </div>
+
+  <div class="bg-gray-800 rounded-xl p-4">
+    <h2 class="font-semibold mb-2">勝敗記録</h2>
+    <div class="flex gap-4 text-sm">
+      <div>あなたの勝利: <span id="wins" class="text-green-400 font-bold">0</span></div>
+      <div>AIの勝利: <span id="losses" class="text-red-400 font-bold">0</span></div>
+      <div>引き分け: <span id="draws" class="text-gray-400 font-bold">0</span></div>
+    </div>
+  </div>
+
+  <div class="bg-gray-800 rounded-xl p-4 mt-4 text-xs text-gray-400">
+    <h3 class="font-semibold mb-1 text-gray-300">ルール</h3>
+    <ul class="space-y-1">
+      <li>• 交互に1文字ずつ英字を追加します</li>
+      <li>• 3文字以上の実在する英単語を完成させたプレイヤーが<span class="text-red-400">負け</span></li>
+      <li>• 「異議！」: 相手の文字列が単語にならないと思ったら押す。辞書にある→異議失敗（あなたの負け）</li>
+      <li>• 相手の文字列が先頭にある英単語が存在しない場合、異議成功（あなたの勝ち）</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'ghost23_record';
+
+// 250+ word dictionary
+const WORDS = new Set([
+  'the','and','for','are','but','not','you','all','can','her','was','one','our','out','day',
+  'get','has','him','his','how','man','new','now','old','see','two','way','who','boy','did',
+  'its','let','put','say','she','too','use','about','above','after','again','age','ago',
+  'air','also','any','ask','back','bad','big','book','but','buy','call','care','city',
+  'come','cool','cut','dark','deep','door','down','draw','drop','each','earn','east',
+  'easy','edge','end','even','ever','face','fact','fall','far','fast','feel','few',
+  'fill','find','fine','fire','fish','fit','five','flat','flow','fly','fold','food',
+  'foot','form','four','free','from','full','fun','game','give','glad','glass','gold',
+  'good','grab','gray','great','grow','hand','hard','hate','have','head','hear','heat',
+  'help','here','hide','high','hill','hold','home','hope','horn','host','hour','huge',
+  'hunt','hurt','idea','into','iron','join','just','keep','kind','king','know','land',
+  'late','law','lead','leaf','lean','learn','left','life','lift','light','like','line',
+  'list','live','long','look','lose','loss','lost','loud','love','low','made','make',
+  'many','mark','mean','meet','mind','mine','miss','moon','more','most','move','much',
+  'must','name','near','need','next','nice','nine','none','noon','nose','note','once',
+  'only','open','over','pace','page','pain','pair','park','part','pass','past','path',
+  'plan','play','plus','poet','pool','poor','port','post','pour','power','pull','pure',
+  'push','race','rain','read','real','rest','rice','rich','ride','ring','rise','risk',
+  'road','rock','role','roll','roof','room','root','rope','rose','rule','rush','safe',
+  'sail','salt','sand','save','seal','self','sell','send','ship','shop','shot','show',
+  'shut','side','sign','sing','sink','size','skin','slip','slow','snow','soft','some',
+  'song','soon','sort','soul','soul','spin','star','stay','step','stop','such','suit',
+  'sure','swim','tail','take','talk','tall','tank','task','tell','tend','test','than',
+  'them','then','this','tide','time','tiny','tire','told','tone','took','tool','top',
+  'torn','town','tree','trim','true','turn','upon','used','very','view','wait','walk',
+  'wall','want','warm','warn','wash','weak','wear','week','west','when','wide','will',
+  'wind','wire','wise','wish','with','wood','word','work','worn','year','your','zero',
+  'ability','above','accept','across','action','active','admit','adopt','adult',
+  'agent','agree','ahead','alarm','album','alive','allow','alter','angry','apart',
+  'apple','apply','argue','arise','array','aside','alone','along','among','angel',
+  'ankle','badly','baker','basic','basis','beach','begin','being','below','bench',
+  'black','blade','blame','bland','blank','blast','blaze','bleed','blend','bless',
+  'block','blood','bloom','blown','board','boast','boost','booth','bound','brain',
+  'brand','brave','break','breed','brick','bride','brief','bring','broad','broke',
+  'brown','brush','build','built','burst','buyer','carry','catch','cause','chain',
+  'chair','chaos','charm','chase','cheap','check','cheek','cheer','chess','chest',
+  'chief','child','china','choice','civil','claim','class','clean','clear','climb',
+  'clock','close','cloud','coach','coast','color','count','court','cover','crack',
+  'craft','crash','crazy','cream','creek','crime','cross','crowd','crown','cruel',
+  'crush','curve','cycle','daily','dance','death','delay','delta','dense','depot',
+  'depth','drift','drink','drive','drove','drunk','dryer','dusty','eagle','earth',
+  'elite','email','empty','entry','equal','error','event','every','exact','extra',
+  'faint','faith','false','fancy','fatal','fault','feast','fence','field','fight',
+  'final','first','fixed','flame','flash','flesh','float','flock','floor','flour',
+  'fluid','focus','force','forge','forth','forum','found','frame','frank','fresh',
+  'friend','front','frost','fruit','fully','giant','given','glare','glory','glove',
+  'grace','grade','grain','grant','grass','green','grief','grind','groan','gross',
+  'group','guard','guess','guide','guilt','heavy','hence','house','human',
+  'ideal','image','imply','inner','input','issue','judge','known','label','later',
+  'laugh','layer','learn','legal','limit','local','lower','lucky','lunch','lying',
+  'magic','major','manor','manor','march','match','mayor','media','merge','merit',
+  'metal','model','money','month','moral','motor','mount','mouse','mouth','music',
+  'never','night','noise','north','novel','nurse','occur','offer','often','other',
+  'ought','owned','owner','paint','panel','paper','peace','phase','phone','photo',
+  'piano','piece','pilot','pitch','pixel','pizza','place','plain','plane','plant',
+  'plate','plaza','plead','point','pound','press','price','pride','prime','print',
+  'prior','prize','probe','proof','proud','prove','proxy','pupil','queen','query',
+  'queue','quick','quiet','quite','quota','quote','radar','radio','raise','rally',
+  'range','rapid','ratio','reach','ready','rebel','refer','reign','relax','reply',
+  'rider','ridge','right','risky','river','robot','round','route','royal','ruler',
+  'rural','scale','scare','scene','scope','score','scout','seize','sense','serve',
+  'seven','shake','shall','shame','shape','share','shark','sharp','sheep','sheer',
+  'shelf','shell','shift','shore','short','shout','sight','since','skill','sleep',
+  'slide','smile','smoke','solid','solve','sorry','south','space','spare','speak',
+  'spell','spend','spill','spoke','sport','spray','stage','stain','stake','stale',
+  'stand','start','state','steer','stern','stick','still','stock','stone','story',
+  'stove','strap','stray','strip','stuck','study','stuff','style','sugar','super',
+  'swear','sweet','swift','table','taste','teach','teach','tears','teeth','theme',
+  'thick','thing','think','third','those','throw','tight','timer','tired','title',
+  'today','token','total','touch','tough','towel','trace','track','trade','trail',
+  'train','trait','trans','trash','treat','trend','trial','trick','tried','truly',
+  'trust','truth','twice','twist','under','unify','union','unity','until','upper',
+  'upset','urban','usual','valid','value','valve','video','vigor','viral','visit',
+  'vital','voice','voter','waste','watch','water','weigh','weird','where','which',
+  'while','white','whole','witch','woman','women','world','worry','worth','would',
+  'wound','write','wrong','yacht','yield','young','youth'
+]);
+
+function isWord(s) {
+  return s.length >= 3 && WORDS.has(s.toLowerCase());
+}
+
+function hasWordWith(prefix) {
+  const p = prefix.toLowerCase();
+  for (const w of WORDS) {
+    if (w.startsWith(p)) return true;
+  }
+  return false;
+}
+
+function aiChooseLetter(prefix) {
+  const letters = 'abcdefghijklmnopqrstuvwxyz';
+  const candidates = [];
+  for (const ch of letters) {
+    const next = prefix + ch;
+    if (!isWord(next) && hasWordWith(next)) {
+      candidates.push(ch);
+    }
+  }
+  if (candidates.length > 0) {
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  }
+  // Force any valid letter
+  for (const ch of letters) {
+    if (hasWordWith(prefix + ch)) return ch;
+  }
+  // Fallback: pick random consonant to extend
+  return letters[Math.floor(Math.random() * letters.length)];
+}
+
+let state = {
+  chain: '',
+  playerTurn: true,
+  over: false,
+  wins: 0,
+  losses: 0,
+  draws: 0
+};
+
+function loadRecord() {
+  try {
+    const s = localStorage.getItem(STORAGE_KEY);
+    if (s) {
+      const r = JSON.parse(s);
+      state.wins = r.wins || 0;
+      state.losses = r.losses || 0;
+      state.draws = r.draws || 0;
+    }
+  } catch(e) {}
+}
+
+function saveRecord() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ wins: state.wins, losses: state.losses, draws: state.draws }));
+  } catch(e) {}
+}
+
+function updateDisplay() {
+  const cur = document.getElementById('current');
+  cur.textContent = state.chain || '_';
+  document.getElementById('turnDisplay').textContent = state.playerTurn ? 'あなたのターン' : 'AIのターン';
+  document.getElementById('wins').textContent = state.wins;
+  document.getElementById('losses').textContent = state.losses;
+  document.getElementById('draws').textContent = state.draws;
+}
+
+function endGame(result, detail) {
+  state.over = true;
+  document.getElementById('inputArea').classList.add('hidden');
+  document.getElementById('gameOver').classList.remove('hidden');
+  const emo = document.getElementById('resultEmoji');
+  const txt = document.getElementById('resultText');
+  const det = document.getElementById('resultDetail');
+  if (result === 'win') {
+    emo.textContent = '🏆';
+    txt.textContent = 'あなたの勝ち！';
+    txt.className = 'text-xl font-bold mb-2 text-green-400';
+    state.wins++;
+  } else if (result === 'lose') {
+    emo.textContent = '👻';
+    txt.textContent = 'AIの勝ち...';
+    txt.className = 'text-xl font-bold mb-2 text-red-400';
+    state.losses++;
+  } else {
+    emo.textContent = '🤝';
+    txt.textContent = '引き分け';
+    txt.className = 'text-xl font-bold mb-2 text-gray-400';
+    state.draws++;
+  }
+  det.textContent = detail;
+  saveRecord();
+  updateDisplay();
+}
+
+function playerMove(ch) {
+  if (state.over || !state.playerTurn) return;
+  if (!/^[a-zA-Z]$/.test(ch)) {
+    setFeedback('アルファベット1文字を入力してください', 'yellow');
+    return;
+  }
+  const next = state.chain + ch.toLowerCase();
+  state.chain = next;
+  updateDisplay();
+
+  if (isWord(next)) {
+    setFeedback(`「${next}」は単語です！あなたの負け`, 'red');
+    endGame('lose', `完成した単語: ${next}`);
+    return;
+  }
+  if (!hasWordWith(next)) {
+    setFeedback(`「${next}」から始まる単語はありません。AIが異議！→あなたの負け`, 'red');
+    endGame('lose', `「${next}」は単語の先頭にならない`);
+    return;
+  }
+  setFeedback(`「${next}」— AIが考え中...`, 'gray');
+  state.playerTurn = false;
+  setTimeout(aiMove, 700);
+}
+
+function aiMove() {
+  const ch = aiChooseLetter(state.chain);
+  const next = state.chain + ch;
+  state.chain = next;
+  updateDisplay();
+
+  if (isWord(next)) {
+    setFeedback(`AIが「${next}」を完成してしまいました。AIの負け？→あなたの勝ち！`, 'green');
+    endGame('win', `AIが単語を完成: ${next}`);
+    return;
+  }
+  if (!hasWordWith(next)) {
+    setFeedback(`「${next}」は行き詰まり。異議を唱えてみては？`, 'yellow');
+    state.playerTurn = true;
+    return;
+  }
+
+  setFeedback(`AIは「${ch.toUpperCase()}」を追加。現在: 「${next}」`, 'blue');
+  state.playerTurn = true;
+  document.getElementById('letterInput').focus();
+}
+
+function handleChallenge() {
+  if (state.over) return;
+  if (!hasWordWith(state.chain)) {
+    setFeedback('異議成功！「' + state.chain + '」から始まる単語はありません → あなたの勝ち！', 'green');
+    endGame('win', `正当な異議: 「${state.chain}」は単語の先頭にならない`);
+  } else {
+    const example = [...WORDS].find(w => w.startsWith(state.chain));
+    setFeedback(`異議失敗！「${state.chain}」から始まる単語があります（例: ${example || '?'}）→ あなたの負け`, 'red');
+    endGame('lose', `不当な異議: 「${example}」が存在する`);
+  }
+}
+
+function setFeedback(msg, color) {
+  const fb = document.getElementById('feedback');
+  const colors = { red: 'text-red-400', green: 'text-green-400', yellow: 'text-yellow-400', blue: 'text-blue-400', gray: 'text-gray-400' };
+  fb.textContent = msg;
+  fb.className = `text-sm text-center mb-4 ${colors[color] || 'text-gray-400'}`;
+}
+
+function newGame() {
+  state.chain = '';
+  state.playerTurn = Math.random() < 0.5;
+  state.over = false;
+  document.getElementById('inputArea').classList.remove('hidden');
+  document.getElementById('gameOver').classList.add('hidden');
+  document.getElementById('letterInput').value = '';
+  setFeedback(state.playerTurn ? 'あなたが先攻です！' : 'AIが先攻です...', 'gray');
+  updateDisplay();
+  if (!state.playerTurn) {
+    setTimeout(aiMove, 600);
+  }
+}
+
+document.getElementById('btnAdd').addEventListener('click', () => {
+  const ch = document.getElementById('letterInput').value.trim();
+  document.getElementById('letterInput').value = '';
+  playerMove(ch);
+});
+document.getElementById('letterInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    const ch = document.getElementById('letterInput').value.trim();
+    document.getElementById('letterInput').value = '';
+    playerMove(ch);
+  }
+});
+document.getElementById('btnChallenge').addEventListener('click', handleChallenge);
+document.getElementById('btnNewGame').addEventListener('click', newGame);
+
+loadRecord();
+newGame();
+</script>
+</body>
+</html>
